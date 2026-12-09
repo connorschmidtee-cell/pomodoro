@@ -9,6 +9,7 @@ import {
   usePomodoro,
   type Phase,
 } from "@/lib/pomodoro-store";
+import { syncWakeLock } from "@/lib/wake-lock";
 import { cn } from "@/lib/utils";
 
 const PHASES: { id: Phase; label: string }[] = [
@@ -19,9 +20,14 @@ const PHASES: { id: Phase; label: string }[] = [
 
 export function PomodoroApp() {
   useTimerEngine();
+  useWakeLock();
+  const hydrated = usePomodoro((state) => state.hydrated);
 
   return (
-    <main className="mx-auto w-full max-w-4xl px-4 pt-6 pb-16 sm:px-6 sm:pt-10">
+    <main
+      data-hydrated={hydrated ? "true" : "false"}
+      className="mx-auto w-full max-w-4xl px-4 pt-6 pb-16 sm:px-6 sm:pt-10"
+    >
       <Header />
       <div className="layout mt-8 sm:mt-10">
         <section className="area-timer" aria-label="Timer">
@@ -39,18 +45,44 @@ export function PomodoroApp() {
   );
 }
 
+function useWakeLock() {
+  const hydrated = usePomodoro((state) => state.hydrated);
+  useEffect(() => {
+    if (!hydrated) return;
+    const apply = () => {
+      const state = usePomodoro.getState();
+      void syncWakeLock(state.settings.wakeLock, state.status === "running");
+    };
+    apply();
+    const unsubscribe = usePomodoro.subscribe(apply);
+    document.addEventListener("visibilitychange", apply);
+    return () => {
+      unsubscribe();
+      document.removeEventListener("visibilitychange", apply);
+      void syncWakeLock(false, false);
+    };
+  }, [hydrated]);
+}
+
 function useTimerEngine() {
   useEffect(() => {
     let alive = true;
-    let timer = 0;
+    let interval = 0;
+    let timeout = 0;
 
-    void Promise.resolve(usePomodoro.persist.rehydrate()).then(() => {
-      if (!alive) return;
-      usePomodoro.getState().afterHydrate();
-      timer = window.setInterval(() => usePomodoro.getState().sync(), 100);
-    });
+    const sync = () => usePomodoro.getState().sync();
+    const arm = () => {
+      window.clearTimeout(timeout);
+      const state = usePomodoro.getState();
+      if (state.status !== "running" || state.endsAt == null) return;
+      const delay = Math.min(Math.max(0, state.endsAt - Date.now()), 2_147_483_647);
+      timeout = window.setTimeout(sync, delay);
+    };
 
-    const onVis = () => usePomodoro.getState().sync();
+    const onWake = () => {
+      sync();
+      arm();
+    };
     const onKey = (event: KeyboardEvent) => {
       if (event.code !== "Space" || event.repeat) return;
       const target = event.target;
@@ -67,12 +99,30 @@ function useTimerEngine() {
       }
     };
 
-    document.addEventListener("visibilitychange", onVis);
+    void usePomodoro.getState().hydrate().then(() => {
+      if (!alive) return;
+      arm();
+      interval = window.setInterval(sync, 250);
+    });
+
+    const unsubscribe = usePomodoro.subscribe((state, prev) => {
+      if (state.endsAt !== prev.endsAt || state.status !== prev.status) arm();
+    });
+
+    document.addEventListener("visibilitychange", onWake);
+    window.addEventListener("pageshow", onWake);
+    window.addEventListener("focus", onWake);
+    document.addEventListener("resume", onWake);
     window.addEventListener("keydown", onKey);
     return () => {
       alive = false;
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVis);
+      window.clearInterval(interval);
+      window.clearTimeout(timeout);
+      unsubscribe();
+      document.removeEventListener("visibilitychange", onWake);
+      window.removeEventListener("pageshow", onWake);
+      window.removeEventListener("focus", onWake);
+      document.removeEventListener("resume", onWake);
       window.removeEventListener("keydown", onKey);
     };
   }, []);
@@ -243,6 +293,9 @@ function Settings() {
   const setLongEvery = usePomodoro((state) => state.setLongEvery);
   const setSound = usePomodoro((state) => state.setSound);
   const setAutoContinue = usePomodoro((state) => state.setAutoContinue);
+  const setNotifications = usePomodoro((state) => state.setNotifications);
+  const setWakeLock = usePomodoro((state) => state.setWakeLock);
+  const [note, setNote] = useState<string | null>(null);
 
   return (
     <div className="border-t border-line pt-6">
@@ -292,7 +345,45 @@ function Settings() {
           checked={settings.autoContinue}
           onChange={setAutoContinue}
         />
+        <Toggle
+          label="Notify when an interval ends"
+          checked={settings.notifications}
+          onChange={(value) => {
+            if (!value) {
+              setNotifications(false);
+              setNote(null);
+              return;
+            }
+            if (typeof Notification === "undefined") {
+              setNote("Notifications aren't available in this browser.");
+              return;
+            }
+            void Notification.requestPermission().then((result) => {
+              if (result === "granted") {
+                setNotifications(true);
+                setNote(null);
+              } else {
+                setNotifications(false);
+                setNote("Notifications stay off until the browser allows them.");
+              }
+            });
+          }}
+        />
+        <Toggle
+          label="Keep the screen awake while timing"
+          checked={settings.wakeLock}
+          onChange={(value) => {
+            if (value && !("wakeLock" in navigator)) {
+              setWakeLock(false);
+              setNote("This browser doesn't keep the screen awake.");
+              return;
+            }
+            setNote(null);
+            setWakeLock(value);
+          }}
+        />
       </div>
+      {note && <p className="px-1 text-xs text-pretty text-muted">{note}</p>}
     </div>
   );
 }
@@ -394,7 +485,7 @@ function Toggle({
       >
         <span
           className={cn(
-            "absolute top-0.5 left-0.5 size-6 rounded-full bg-card shadow-card transition-transform duration-150",
+            "absolute top-0.5 left-0.5 size-6 rounded-full bg-knob shadow-card transition-transform duration-150",
             checked && "translate-x-4",
           )}
         />
