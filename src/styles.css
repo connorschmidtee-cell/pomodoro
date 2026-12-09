@@ -1,26 +1,63 @@
 @import "tailwindcss";
 
-@theme {
+:root {
+  --paper: #f3f1ed;
+  --card: #faf9f6;
+  --inset: #e7e2da;
+  --ink: #1c1b19;
+  --muted: #5f5953;
+  --faint: #6e6860;
+  --line: #ddd6cc;
+  --track: #d5cec4;
+  --accent: #243f4c;
+  --accent-soft: #e4eef1;
+  --on-accent: #f6f4f0;
+  --knob: #faf9f6;
+  --card-shadow: 0 1px 0 rgba(28, 27, 25, 0.04), 0 24px 40px -32px rgba(28, 27, 25, 0.45);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #141311;
+    --card: #1e1c19;
+    --inset: #2c2925;
+    --ink: #f3f0ea;
+    --muted: #c4bdb3;
+    --faint: #9a9288;
+    --line: #3a342e;
+    --track: #4a433c;
+    --accent: #9ec3d1;
+    --accent-soft: #24343b;
+    --on-accent: #102026;
+    --knob: #f3f0ea;
+    --card-shadow: 0 1px 0 rgba(243, 240, 234, 0.04), 0 24px 40px -28px rgba(0, 0, 0, 0.72);
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
   --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Newsreader", Georgia, "Times New Roman", serif;
 
-  --color-paper: #f3f1ed;
-  --color-card: #faf9f6;
-  --color-inset: #e7e2da;
-  --color-ink: #1c1b19;
-  --color-muted: #5f5953;
-  --color-faint: #6e6860;
-  --color-line: #ddd6cc;
-  --color-track: #d5cec4;
-  --color-accent: #243f4c;
-  --color-accent-soft: #e4eef1;
-  --color-on-accent: #f6f4f0;
+  --color-paper: var(--paper);
+  --color-card: var(--card);
+  --color-inset: var(--inset);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-track: var(--track);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-knob: var(--knob);
 
   --radius-control: 12px;
   --radius-track: 16px;
   --radius-card: 28px;
 
-  --shadow-card: 0 1px 0 rgba(28, 27, 25, 0.04), 0 24px 40px -32px rgba(28, 27, 25, 0.45);
+  --shadow-card: var(--card-shadow);
 }
 
 @layer base {
@@ -33,6 +70,10 @@
   body {
     margin: 0;
     min-height: 100dvh;
+    padding-top: env(safe-area-inset-top);
+    padding-right: env(safe-area-inset-right);
+    padding-bottom: env(safe-area-inset-bottom);
+    padding-left: env(safe-area-inset-left);
     background:
       linear-gradient(180deg, color-mix(in oklab, var(--color-ink) 3%, var(--color-paper)), var(--color-paper) 18rem);
     color: var(--color-ink);
